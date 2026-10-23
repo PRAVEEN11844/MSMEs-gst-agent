@@ -4,7 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from google import genai
 from datetime import datetime, timedelta
-from typing import List, Optional
+from typing import List, Optional, Any
 from collections import defaultdict
 from bson import ObjectId
 from database import transactions_collection, reminders_collection, gst_invoices_collection
@@ -17,7 +17,7 @@ import io as _io
 import pytesseract
 from PIL import Image as PILImage
 from dotenv import load_dotenv
-from tenacity import retry, stop_after_attempt, wait_fixed, retry_if_exception_type, retry_if_exception, RetryError
+from tenacity import retry, stop_after_attempt, wait_fixed, retry_if_exception, RetryError
 from google.genai.errors import APIError, ClientError
 
 import pathlib as _pathlib
@@ -255,7 +255,6 @@ async def analyze_document(file: UploadFile = File(...)):
         # Validate it's a readable image via PIL
         try:
             from PIL import Image as _PIL_Image
-            import io as _io
             _PIL_Image.open(_io.BytesIO(contents)).verify()
         except Exception as img_err:
             print(f"[ERROR] Invalid image file: {img_err}")
@@ -267,7 +266,7 @@ async def analyze_document(file: UploadFile = File(...)):
         b64_data = base64.b64encode(contents).decode("utf-8")
 
         # Model cascade: try newer model first, fall back on quota errors
-        _ANALYZE_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash"]
+        _ANALYZE_MODELS = ["gemini-2.5-flash", "gemini-2.0-flash"]
         response = None
         for _model in _ANALYZE_MODELS:
             try:
@@ -307,7 +306,7 @@ async def analyze_document(file: UploadFile = File(...)):
                 raise
 
         if response is None:
-            raise ClientError(429, {}, None)   # all models exhausted
+            raise Exception("All Gemini models exhausted — quota exceeded on all available models.")  # triggers outer ClientError/fallback handler
 
 
         raw_text = response.text.strip()
@@ -419,9 +418,13 @@ async def get_transactions():
 
 # --------------- Recurring Detection ---------------
 
-def parse_amount(amount_str: str) -> float:
-    """Parse amount string like '₹2,499' or '$45.00' into a float."""
-    cleaned = re.sub(r"[^0-9.\-]", "", amount_str)
+def parse_amount(amount_str: Any) -> float:
+    """Parse amount string like '₹2,499' or numeric float/int into a float."""
+    if amount_str is None:
+        return 0.0
+    if isinstance(amount_str, (int, float)):
+        return float(amount_str)
+    cleaned = re.sub(r"[^0-9.\-]", "", str(amount_str))
     try:
         return float(cleaned)
     except ValueError:
@@ -630,24 +633,28 @@ def retrieve_relevant_transactions(question: str, transactions: list[dict]) -> l
     # --- Merchant-specific matching ---
     merchant_names = set()
     for tx in transactions:
-        merchant_names.add(tx.get("merchant", "").lower().strip())
+        m = str(tx.get("merchant") or "").lower().strip()
+        if m:
+            merchant_names.add(m)
 
-    matched_merchants = [name for name in merchant_names if name and name in q]
+    matched_merchants = [name for name in merchant_names if name in q]
     if matched_merchants:
         return [
             tx for tx in transactions
-            if tx.get("merchant", "").lower().strip() in matched_merchants
+            if str(tx.get("merchant") or "").lower().strip() in matched_merchants
         ]
 
     # --- Category-specific matching ---
     categories = set()
     for tx in transactions:
-        categories.add(tx.get("category", "").lower().strip())
-    matched_categories = [c for c in categories if c and c in q]
+        c = str(tx.get("category") or "").lower().strip()
+        if c:
+            categories.add(c)
+    matched_categories = [c for c in categories if c in q]
     if matched_categories:
         return [
             tx for tx in transactions
-            if tx.get("category", "").lower().strip() in matched_categories
+            if str(tx.get("category") or "").lower().strip() in matched_categories
         ]
 
     # Fallback: if the question seems finance-related, return all
@@ -659,7 +666,7 @@ def retrieve_relevant_transactions(question: str, transactions: list[dict]) -> l
     return []
 
 
-def try_compute_directly(question: str, relevant_txns: list[dict]) -> str | None:
+def try_compute_directly(question: str, relevant_txns: list[dict]) -> Optional[str]:
     """Smart intent detection: compute answers directly without LLM where possible."""
     q = question.lower().strip()
 
@@ -683,7 +690,7 @@ def try_compute_directly(question: str, relevant_txns: list[dict]) -> str | None
     print(f"[RAG Intent] total={is_total} date={is_date} time={is_time} detail={is_detail} list={is_list} avg={is_average} high={is_highest} low={is_lowest} count={is_count}")
 
     # --- Check for merchant-specific filter ---
-    merchant_names = set(tx.get("merchant", "").lower().strip() for tx in relevant_txns)
+    merchant_names = set(str(tx.get("merchant") or "").lower().strip() for tx in relevant_txns)
     matched_merchant = None
     for name in merchant_names:
         if name and name in q:
@@ -692,7 +699,7 @@ def try_compute_directly(question: str, relevant_txns: list[dict]) -> str | None
 
     # Filter to matched merchant if applicable
     if matched_merchant:
-        filtered = [tx for tx in relevant_txns if tx.get("merchant", "").lower().strip() == matched_merchant]
+        filtered = [tx for tx in relevant_txns if str(tx.get("merchant") or "").lower().strip() == matched_merchant]
         display_name = filtered[0].get("merchant", matched_merchant) if filtered else matched_merchant
     else:
         filtered = relevant_txns
@@ -704,12 +711,11 @@ def try_compute_directly(question: str, relevant_txns: list[dict]) -> str | None
 
     # INTENT: Date query
     if is_date and not is_total and not is_detail:
-        dates = [tx.get("date", "N/A") for tx in filtered]
         if display_name:
             lines = [f"- **{tx.get('date', 'N/A')}** — {tx.get('amount', 'N/A')}" for tx in filtered]
             return f"Transaction dates for **{display_name}**:\n" + "\n".join(lines)
         lines = [f"- **{tx.get('date', 'N/A')}** — {tx.get('merchant', 'Unknown')} ({tx.get('amount', 'N/A')})" for tx in filtered]
-        return f"All transaction dates:\n" + "\n".join(lines)
+        return "All transaction dates:\n" + "\n".join(lines)
 
     # INTENT: Time query
     if is_time:
@@ -790,56 +796,108 @@ async def ask_question(request: AskRequest):
     question = request.question.strip()
     print(f"\n[RAG] Question: {question}")
 
-    # Load transactions from MongoDB (individually try/except'd — DB hiccup won't crash the whole request)
+    tx_error = None
+    gst_error = None
+
+    # Load transactions from MongoDB
     stored_transactions = []
-    if transactions_collection is not None:
+    if transactions_collection is None:
+        tx_error = "Database transactions collection is unavailable."
+    else:
         try:
             stored_transactions = list(transactions_collection.find({}, {"_id": 0}))
         except Exception as e:
             print(f"[RAG] Failed to load transactions: {e}")
+            tx_error = str(e)
     print(f"[RAG] Stored transactions (from DB): {len(stored_transactions)}")
 
-    # Load GST invoices for context (top-level import — no per-request import risk)
+    # Load GST invoices for context
     stored_gst_invoices = []
-    if gst_invoices_collection is not None:
+    if gst_invoices_collection is None:
+        gst_error = "Database GST invoices collection is unavailable."
+    else:
         try:
             stored_gst_invoices = list(gst_invoices_collection.find({}, {"_id": 0}))
         except Exception as e:
             print(f"[RAG] Failed to load GST invoices: {e}")
+            gst_error = str(e)
+    print(f"[RAG] Stored GST invoices (from DB): {len(stored_gst_invoices)}")
 
-    # If no data uploaded at all
+    # If database queries failed or database is disconnected, report error clearly
+    if tx_error is not None and gst_error is not None:
+        print(f"[RAG] Database failure: tx_err={tx_error}, gst_err={gst_error}")
+        return JSONResponse(
+            status_code=503,
+            content={"answer": "Database connection error: Unable to retrieve financial data. Please check your connection and try again."}
+        )
+
+    # If no data uploaded at all (both collections genuinely empty)
     if not stored_transactions and not stored_gst_invoices:
-        print("[RAG] No transactions stored — returning no-data message")
+        print("[RAG] No transactions or GST invoices stored — returning no-data message")
         return JSONResponse(content={
             "answer": "No transactions or GST invoices have been uploaded yet. Please upload a financial document first, then ask me about your spending."
         })
 
     # Step 1: Retrieve relevant transactions
-    gst_keywords = ["gst", "tax", "cgst", "sgst", "liability", "gstr"]
+    gst_keywords = ["gst", "tax", "cgst", "sgst", "liability", "gstr", "invoice", "invoices"]
     is_gst_query = any(k in question.lower() for k in gst_keywords)
-    
+
     if is_gst_query:
+        if gst_error is not None:
+            return JSONResponse(
+                status_code=503,
+                content={"answer": "Database error: Unable to retrieve GST invoices. Please try again."}
+            )
         relevant = stored_gst_invoices
         print(f"[RAG] GST query detected. Retrieved {len(relevant)} GST invoices.")
         # Attempt basic GST math logic
         if "liability" in question.lower() or "total gst" in question.lower():
-            total_cgst = sum(inv.get("cgst", 0) for inv in relevant)
-            total_sgst = sum(inv.get("sgst", 0) for inv in relevant)
-            total_igst = sum(inv.get("igst", 0) for inv in relevant)
+            total_cgst = sum(float(inv.get("cgst") or 0) for inv in relevant)
+            total_sgst = sum(float(inv.get("sgst") or 0) for inv in relevant)
+            total_igst = sum(float(inv.get("igst") or 0) for inv in relevant)
             total = total_cgst + total_sgst + total_igst
             return JSONResponse(content={"answer": f"Your total GST liability is **₹{total:,.2f}** (CGST: ₹{total_cgst:,.2f}, SGST: ₹{total_sgst:,.2f}, IGST: ₹{total_igst:,.2f})."})
     else:
-        relevant = retrieve_relevant_transactions(question, stored_transactions)
-        print(f"[RAG] Retrieved {len(relevant)} relevant transactions")
-        for tx in relevant:
-            print(f"  - {tx.get('merchant')} | {tx.get('amount')} | {tx.get('date')}")
+        if tx_error is not None and not stored_gst_invoices:
+            return JSONResponse(
+                status_code=503,
+                content={"answer": "Database error: Unable to retrieve transactions. Please try again."}
+            )
 
-        # Step 2: Check if we can answer without LLM (only for standard transactions)
-        if relevant:
-            direct_answer = try_compute_directly(question, relevant)
-            if direct_answer:
-                print(f"[RAG] Direct computation answer: {direct_answer}")
-                return JSONResponse(content={"answer": direct_answer})
+        if stored_transactions:
+            relevant = retrieve_relevant_transactions(question, stored_transactions)
+            print(f"[RAG] Retrieved {len(relevant)} relevant transactions")
+            for tx in relevant:
+                print(f"  - {tx.get('merchant')} | {tx.get('amount')} | {tx.get('date')}")
+
+            # Step 2: Check if we can answer without LLM (only for standard transactions)
+            if relevant:
+                direct_answer = try_compute_directly(question, relevant)
+                if direct_answer:
+                    print(f"[RAG] Direct computation answer: {direct_answer}")
+                    return JSONResponse(content={"answer": direct_answer})
+        elif stored_gst_invoices:
+            # Fallback to GST invoices when standard transactions are absent
+            print(f"[RAG] No standard transactions found, using {len(stored_gst_invoices)} uploaded GST invoices as financial records.")
+            adapted_txns = []
+            for inv in stored_gst_invoices:
+                supplier = inv.get("supplier_name") or inv.get("merchant") or "Vendor"
+                total_amt = float(inv.get("total_amount") or 0)
+                adapted_txns.append({
+                    "merchant": supplier,
+                    "amount": f"₹{total_amt:,.2f}",
+                    "date": inv.get("invoice_date") or inv.get("date") or "N/A",
+                    "category": inv.get("category") or "GST Invoice",
+                    "status": "verified"
+                })
+            relevant = retrieve_relevant_transactions(question, adapted_txns)
+            if relevant:
+                direct_answer = try_compute_directly(question, relevant)
+                if direct_answer:
+                    print(f"[RAG] Direct computation answer from GST invoices: {direct_answer}")
+                    return JSONResponse(content={"answer": direct_answer})
+        else:
+            relevant = []
 
     # Step 3: If no relevant transactions found
     if not relevant:
@@ -850,12 +908,12 @@ async def ask_question(request: AskRequest):
 
     # Step 4: Use LLM with strict grounding prompt
     try:
-        tx_text    = json.dumps(relevant, indent=2, ensure_ascii=False)
+        tx_text    = json.dumps(relevant, indent=2, ensure_ascii=False, default=str)
         full_prompt = RAG_SYSTEM_PROMPT.format(transactions=tx_text, question=question)
 
         print(f"[RAG] Calling Gemini with {len(relevant)} grounded transactions...")
 
-        _RAG_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash"]
+        _RAG_MODELS = ["gemini-2.5-flash", "gemini-2.0-flash"]
         response = None
         for _model in _RAG_MODELS:
             try:

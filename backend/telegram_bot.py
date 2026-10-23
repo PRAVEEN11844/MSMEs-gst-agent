@@ -355,3 +355,17 @@ def create_bot_app():
     application.add_handler(CallbackQueryHandler(button_callback))
 
     return application
+
+
+# ─── Entry Point ──────────────────────────────────────────────────────────────
+
+if __name__ == "__main__":
+    if not TOKEN:
+        print("[Telegram] ERROR: TELEGRAM_BOT_TOKEN is not set in .env — bot cannot start.")
+    else:
+        print(f"[Telegram] Starting bot with token: {TOKEN[:10]}...")
+        print(f"[Telegram] Backend URL: {BACKEND_URL}")
+        app = create_bot_app()
+        if app:
+            print("[Telegram] Bot is running! Press Ctrl+C to stop.")
+            app.run_polling(allowed_updates=Update.ALL_TYPES)
