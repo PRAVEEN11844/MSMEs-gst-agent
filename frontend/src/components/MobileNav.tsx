@@ -5,12 +5,14 @@ import {
   MessageSquare,
   BarChart3,
   Receipt,
+  Lightbulb,
 } from "lucide-react";
 
 const items = [
   { icon: Upload, label: "Upload", path: "/" },
   { icon: LayoutDashboard, label: "Home", path: "/dashboard" },
   { icon: Receipt, label: "History", path: "/transactions" },
+  { icon: Lightbulb, label: "Insights", path: "/insights" },
   { icon: MessageSquare, label: "Chat", path: "/chat" },
   { icon: BarChart3, label: "Analytics", path: "/analytics" },
 ];

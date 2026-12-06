@@ -18,7 +18,7 @@ from telegram.ext import (
     ContextTypes,
 )
 from dotenv import load_dotenv
-from database import gst_invoices_collection
+from database import gst_invoices_collection, notification_prefs_collection, transactions_collection
 from gst_engine import extract_gst_invoice
 from gst_routes import clean_gstin, parse_num, GSTIN_REGEX
 
@@ -39,11 +39,24 @@ BACKEND_URL = os.getenv("BACKEND_URL", "http://127.0.0.1:8000")
 # ─── /start ───────────────────────────────────────────────────────────────────
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    # Register user's chat_id for notifications
+    try:
+        if notification_prefs_collection is not None and update.effective_chat:
+            cid = str(update.effective_chat.id)
+            notification_prefs_collection.update_one(
+                {"user_id": "anonymous"},
+                {"$set": {"telegram_chat_id": cid, "telegram_enabled": True, "updated_at": datetime.now().isoformat()}},
+                upsert=True
+            )
+    except Exception as e:
+        print(f"[Telegram] Note: chat_id capture error: {e}")
+
     keyboard = [
         [InlineKeyboardButton("📤 Upload Invoice",     callback_data="help_upload")],
         [InlineKeyboardButton("💬 Ask About Finances", callback_data="help_ask")],
         [InlineKeyboardButton("📊 GST Summary",        callback_data="gst_summary")],
         [InlineKeyboardButton("🧾 Recent Invoices",    callback_data="recent_invoices")],
+        [InlineKeyboardButton("💡 Smart Insights",     callback_data="smart_insights")],
     ]
     await update.message.reply_text(
         "👋 Welcome to *MSME GST Assistant*!\n\n"
@@ -51,11 +64,61 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "• 📸 Extract GST data from invoice photos\n"
         "• 💬 Answer questions about your finances\n"
         "• 📊 Show your GST summary\n"
+        "• 💡 View Smart Monthly Financial Insights & Alerts\n"
         "• 📥 Add data directly to your dashboard\n\n"
         "*Just send me an invoice photo to get started!*",
         parse_mode="Markdown",
         reply_markup=InlineKeyboardMarkup(keyboard),
     )
+
+
+# ─── /insights ────────────────────────────────────────────────────────────────
+
+async def insights_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await send_smart_insights(update.message)
+
+
+async def send_smart_insights(message):
+    try:
+        from insights.expenditure_analyzer import analyze_monthly_expenditure
+        from insights.financial_rules import evaluate_financial_rules
+        from insights.anomaly_detector import detect_spending_anomalies
+
+        txns = list(transactions_collection.find({}, {"_id": 0})) if transactions_collection is not None else []
+        gst = list(gst_invoices_collection.find({}, {"_id": 0})) if gst_invoices_collection is not None else []
+
+        if not txns and not gst:
+            await message.reply_text("📭 No financial records found yet. Upload receipts or invoices to view insights!")
+            return
+
+        res = analyze_monthly_expenditure(txns)
+        cur = res.get("current", {})
+        alerts = detect_spending_anomalies(transactions=txns, gst_invoices=gst)
+        rules = evaluate_financial_rules(transactions=txns, gst_invoices=gst)
+
+        health_score = rules.get("health_score", 100)
+        rating = rules.get("score_rating", "Good")
+        month_label = cur.get("month_label", "Current Month")
+        spend = cur.get("total_expenditure", 0.0)
+
+        lines = [
+            f"💡 *FinSight Monthly Financial Health*",
+            f"{'─' * 28}",
+            f"📅 Period: *{month_label}*",
+            f"💰 Total Expenditure: *₹{spend:,.2f}*",
+            f"🛡️ Financial Health Score: *{health_score}/100* ({rating})",
+            f"🧾 Transactions: *{cur.get('transaction_count', 0)}*",
+            f"🚨 Active Alerts: *{len(alerts)}*",
+            f"{'─' * 28}",
+        ]
+
+        if alerts:
+            top_a = alerts[0]
+            lines.append(f"⚠️ *Key Alert:* {top_a.get('title')}\n_{top_a.get('description')}_")
+
+        await message.reply_text("\n".join(lines), parse_mode="Markdown")
+    except Exception as e:
+        await message.reply_text(f"❌ Error generating insights: {str(e)}")
 
 
 # ─── /summary ─────────────────────────────────────────────────────────────────
@@ -314,6 +377,9 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif query.data == "recent_invoices":
         await send_recent_invoices(query.message)
 
+    elif query.data == "smart_insights":
+        await send_smart_insights(query.message)
+
     elif query.data == "help_upload":
         await query.message.reply_text(
             "📸 *How to upload an invoice:*\n\n"
@@ -350,6 +416,7 @@ def create_bot_app():
     application.add_handler(CommandHandler("start",    start))
     application.add_handler(CommandHandler("summary",  gst_summary_command))
     application.add_handler(CommandHandler("invoices", recent_invoices_command))
+    application.add_handler(CommandHandler("insights", insights_command))
     application.add_handler(MessageHandler(filters.PHOTO, handle_photo))
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text))
     application.add_handler(CallbackQueryHandler(button_callback))

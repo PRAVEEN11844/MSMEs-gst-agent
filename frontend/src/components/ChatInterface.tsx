@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Send, Sparkles, ThumbsUp, ThumbsDown, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { sendMessageToGemini, resetChat } from "@/lib/gemini";
+import { useTelemetry } from "@/hooks/useTelemetry";
 
 interface Message {
   id: number;
@@ -32,6 +33,7 @@ const ChatInterface = ({ compact = false }: { compact?: boolean }) => {
   const [input, setInput] = useState("");
   const [isTyping, setIsTyping] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const { trackEvent } = useTelemetry();
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -53,6 +55,7 @@ const ChatInterface = ({ compact = false }: { compact?: boolean }) => {
     setMessages((prev) => [...prev, userMsg]);
     setInput("");
     setIsTyping(true);
+    trackEvent("ai_chat_message_sent", { question_length: text.length }, "workflow");
 
     try {
       const response = await sendMessageToGemini(text);
@@ -62,6 +65,7 @@ const ChatInterface = ({ compact = false }: { compact?: boolean }) => {
         content: response,
       };
       setMessages((prev) => [...prev, aiMsg]);
+      trackEvent("ai_chat_response_received", { response_length: response.length }, "workflow");
     } catch (error) {
       const errorMsg: Message = {
         id: Date.now() + 1,
@@ -73,6 +77,7 @@ const ChatInterface = ({ compact = false }: { compact?: boolean }) => {
         isError: true,
       };
       setMessages((prev) => [...prev, errorMsg]);
+      trackEvent("ai_chat_request_failed", { error_category: "api_error" }, "workflow");
     } finally {
       setIsTyping(false);
     }

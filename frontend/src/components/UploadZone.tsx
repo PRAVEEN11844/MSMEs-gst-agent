@@ -7,6 +7,7 @@ import { Progress } from "@/components/ui/progress";
 import { toast } from "@/hooks/use-toast";
 import { setAnalyzeResult, setAnalyzing, setAnalyzeError, fetchTransactions, setOcrConfidence } from "@/lib/analyze-store";
 import { detectRecurring } from "@/lib/reminder-store";
+import { useTelemetry } from "@/hooks/useTelemetry";
 
 type UploadState = "idle" | "hovering" | "uploading" | "processing" | "complete" | "error";
 
@@ -18,6 +19,7 @@ const UploadZone = () => {
   const [errorMessage, setErrorMessage] = useState("");
   const fileRef = useRef<File | null>(null);
   const navigate = useNavigate();
+  const { trackEvent } = useTelemetry();
 
   const handleAnalyze = useCallback(async (file: File) => {
     setFileName(file.name);
@@ -27,6 +29,7 @@ const UploadZone = () => {
     setOcrConfidence(null);
     setErrorMessage("");
     setAnalyzing(true);
+    trackEvent("document_upload_started", { file_type: file.type, file_size_kb: Math.round(file.size / 1024) }, "workflow");
 
     // Simulate progress while uploading
     const progressInterval = setInterval(() => {
@@ -88,6 +91,7 @@ const UploadZone = () => {
       setProgress(100);
       setState("complete");
       setOcrConfidence((payload.data.ocr_confidence as number) ?? null);
+      trackEvent("document_upload_completed", { ocr_confidence: payload.data.ocr_confidence ?? 0, fallback_used: isFallback ?? false, tx_count: Array.isArray(payload.data.transactions) ? payload.data.transactions.length : 0 }, "workflow");
 
       if (isFallback) {
         toast({
@@ -111,13 +115,14 @@ const UploadZone = () => {
       setState("error");
       setErrorMessage(message);
       setAnalyzeError(message);
+      trackEvent("document_upload_failed", { error_category: "extraction_failed", fallback_used: false }, "workflow");
       toast({
         title: "Analysis Failed",
         description: message,
         variant: "destructive",
       });
     }
-  }, []);
+  }, [trackEvent]);
 
   const handleRetry = useCallback(() => {
     if (fileRef.current) {

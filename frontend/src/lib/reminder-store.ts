@@ -1,4 +1,5 @@
 import { useSyncExternalStore, useCallback } from "react";
+import { telemetry } from "@/services/telemetry";
 
 // --------------- Types ---------------
 
@@ -104,6 +105,7 @@ export async function createReminder(item: RecurringPayment) {
             }),
         });
         await fetchReminders();
+        telemetry.trackEvent("reminder_created", { frequency_days: item.frequency_days }, "user_behavior");
     } catch (err) {
         console.error("[ReminderStore] createReminder error:", err);
     }

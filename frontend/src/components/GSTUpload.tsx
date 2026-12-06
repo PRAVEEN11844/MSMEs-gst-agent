@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { toast } from "@/hooks/use-toast";
 import { setGSTAnalyzing, setGSTError, fetchGSTInvoices, fetchGSTSummary } from "@/lib/gst-store";
+import { useTelemetry } from "@/hooks/useTelemetry";
 
 type UploadState = "idle" | "hovering" | "uploading" | "processing" | "complete" | "error";
 
@@ -16,6 +17,7 @@ const GSTUpload = () => {
     const [ocrConfidence, setOcrConfidence] = useState<number | null>(null);
     const [errorMessage, setErrorMessage] = useState("");
     const fileRef = useRef<File | null>(null);
+    const { trackEvent } = useTelemetry();
 
     const handleAnalyze = useCallback(async (file: File) => {
         setFileName(file.name);
@@ -25,6 +27,7 @@ const GSTUpload = () => {
         setOcrConfidence(null);
         setErrorMessage("");
         setGSTAnalyzing(true);
+        trackEvent("document_upload_started", { file_type: file.type, workflow: "gst" }, "workflow");
 
         const progressInterval = setInterval(() => {
             setProgress((prev) => (prev >= 90 ? 90 : prev + 5));
@@ -59,6 +62,7 @@ const GSTUpload = () => {
                 setState("error");
                 setErrorMessage(msg);
                 setGSTAnalyzing(false);
+                trackEvent("gst_extraction_failed", { error_category: "image_unreadable" }, "workflow");
                 toast({
                     title: "📷 Image Not Readable",
                     description: msg,
@@ -112,6 +116,7 @@ const GSTUpload = () => {
             await fetchGSTInvoices();
             await fetchGSTSummary();
             setGSTAnalyzing(false);
+            trackEvent("gst_invoice_uploaded", { ocr_confidence: data.data.ocr_confidence ?? 0, fallback_used: data.data.fallback_used ?? false }, "workflow");
 
 
         } catch (err) {
@@ -120,13 +125,14 @@ const GSTUpload = () => {
             setState("error");
             setErrorMessage(message);
             setGSTError(message);
+            trackEvent("gst_extraction_failed", { error_category: "extraction_error" }, "workflow");
             toast({
                 title: "GST Extraction Failed",
                 description: message,
                 variant: "destructive",
             });
         }
-    }, []);
+    }, [trackEvent]);
 
     const handleRetry = () => {
         if (fileRef.current) handleAnalyze(fileRef.current);

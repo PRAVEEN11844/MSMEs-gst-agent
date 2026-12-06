@@ -44,8 +44,31 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+import time
+from telemetry.metrics import record_http_request
+from telemetry.tracing import trace_span
+
+@app.middleware("http")
+async def telemetry_http_middleware(request: Request, call_next):
+    start = time.perf_counter()
+    try:
+        response = await call_next(request)
+        duration_ms = (time.perf_counter() - start) * 1000.0
+        record_http_request(request.method, request.url.path, response.status_code, duration_ms)
+        return response
+    except Exception as e:
+        duration_ms = (time.perf_counter() - start) * 1000.0
+        record_http_request(request.method, request.url.path, 500, duration_ms)
+        raise e
+
 from gst_routes import router as gst_router
 app.include_router(gst_router, prefix="/api/gst", tags=["gst"])
+
+from insights_routes import router as insights_router
+app.include_router(insights_router, prefix="/api", tags=["insights"])
+
+from telemetry.event_routes import router as telemetry_router
+app.include_router(telemetry_router, prefix="/api", tags=["telemetry"])
 
 # --------------- Telegram Bot Setup ---------------
 
@@ -64,6 +87,12 @@ except ImportError:
 
 @app.on_event("startup")
 async def startup():
+    try:
+        from telemetry.retention import setup_retention_policy
+        setup_retention_policy(90)
+    except Exception:
+        pass
+
     if telegram_app:
         try:
             await telegram_app.initialize()
@@ -92,8 +121,9 @@ async def telegram_webhook(request: Request):
     try:
         data = await request.json()
         print(f"[Telegram] Webhook received: {json.dumps(data)[:200]}")  # ✅ ADD THIS
-        update = Update.de_json(data, telegram_app.bot)
-        await telegram_app.process_update(update)
+        with trace_span("telegram_webhook", dependency_name="telegram"):
+            update = Update.de_json(data, telegram_app.bot)
+            await telegram_app.process_update(update)
         return JSONResponse(content={"ok": True})
     except Exception as e:
         traceback.print_exc()
@@ -162,8 +192,9 @@ def _ocr_fallback_transactions(image_bytes: bytes) -> dict:
             else:
                 raise RuntimeError("Tesseract not found")
 
-        image = PILImage.open(_io.BytesIO(image_bytes))
-        raw_text = pytesseract.image_to_string(image)
+        with trace_span("ocr_extract_text", dependency_name="ocr"):
+            image = PILImage.open(_io.BytesIO(image_bytes))
+            raw_text = pytesseract.image_to_string(image)
         transactions = []
         today = datetime.now().strftime("%b %d, %Y")
 
@@ -276,8 +307,9 @@ async def analyze_document(file: UploadFile = File(...)):
                     retry=retry_if_exception(lambda e: not isinstance(e, (ClientError, APIError)))
                 )
                 def generate_with_retry(m=_model):
-                    return client.models.generate_content(
-                        model=m,
+                    with trace_span("gemini_generate_content", dependency_name="gemini"):
+                        return client.models.generate_content(
+                            model=m,
                         contents=[
                             {
                                 "role": "user",
@@ -341,6 +373,20 @@ async def analyze_document(file: UploadFile = File(...)):
             print(f"[MongoDB] Skipping DB persistence: {e}")
 
         print(f"[Backend] Extracted {len(data.get('transactions', []))} transactions, confidence: {data.get('ocr_confidence')}")
+
+        # Non-blocking insights evaluation hook (does not affect extraction response)
+        try:
+            from insights.anomaly_detector import detect_spending_anomalies
+            from insights.notification_service import dispatch_alerts_as_notifications
+            from insights.budget_service import get_all_budgets
+            txns = list(transactions_collection.find({}, {"_id": 0})) if transactions_collection is not None else []
+            if txns:
+                budgets = get_all_budgets()
+                alerts = detect_spending_anomalies(transactions=txns, budgets=budgets)
+                bot_inst = getattr(telegram_app, "bot", None) if telegram_app else None
+                dispatch_alerts_as_notifications(alerts, telegram_bot=bot_inst)
+        except Exception as _e:
+            print(f"[Insights Hook] Post-processing notice: {_e}")
 
         return JSONResponse(content={
             "success": True,
@@ -923,10 +969,11 @@ async def ask_question(request: AskRequest):
                     retry=retry_if_exception(lambda e: not isinstance(e, (ClientError, APIError)))
                 )
                 def ask_with_retry(m=_model):
-                    return client.models.generate_content(
-                        model=m,
-                        contents=[{"role": "user", "parts": [{"text": full_prompt}]}],
-                    )
+                    with trace_span("gemini_rag_ask", dependency_name="gemini"):
+                        return client.models.generate_content(
+                            model=m,
+                            contents=[{"role": "user", "parts": [{"text": full_prompt}]}],
+                        )
                 response = ask_with_retry()
                 print(f"[RAG] Used model: {_model}")
                 break

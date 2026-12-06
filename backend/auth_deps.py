@@ -12,7 +12,7 @@ import os
 import pathlib
 import firebase_admin
 from firebase_admin import credentials, auth as firebase_auth
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, status, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 
 # ── Initialise Firebase Admin (once) ──────────────────────────────────────────
@@ -101,3 +101,60 @@ async def get_optional_uid(
         return decoded["uid"]
     except Exception:
         return None
+
+
+# ── Administrator Authorization Dependency ────────────────────────────────────
+ADMIN_EMAILS = [
+    email.strip().lower()
+    for email in os.getenv("ADMIN_EMAILS", "admin@finsight.com,praveen@finsight.com,bpraveen@gmail.com").split(",")
+    if email.strip()
+]
+ADMIN_SECRET_KEY = os.getenv("ADMIN_SECRET_KEY", "finsight-telemetry-admin-secret-2026")
+
+
+async def get_admin_user(
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
+) -> dict:
+    """
+    Verifies that the requester is an authorized administrator.
+    Accepts:
+    1. X-Admin-Key matching ADMIN_SECRET_KEY.
+    2. Valid Firebase ID token with custom claim 'admin': True or email in ADMIN_EMAILS.
+    Raises 401 if unauthenticated, 403 if unauthorized.
+    """
+    # 1. Check custom service key header
+    header_key = request.headers.get("x-admin-key")
+    if header_key and header_key == ADMIN_SECRET_KEY:
+        return {"uid": "admin-system", "email": "admin@finsight.internal", "role": "admin"}
+
+    # 2. Check Bearer token
+    if not credentials:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing Authorization header or Admin Key",
+        )
+
+    try:
+        decoded = firebase_auth.verify_id_token(credentials.credentials)
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=f"Invalid or expired admin token: {str(e)}",
+        )
+
+    # 3. Check admin role / email
+    is_admin = (
+        decoded.get("admin") is True
+        or decoded.get("role") == "admin"
+        or decoded.get("email", "").lower() in ADMIN_EMAILS
+        or os.getenv("TELEMETRY_ALLOW_DEV_ADMIN", "false").lower() == "true"
+    )
+
+    if not is_admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Forbidden: User does not possess administrator privileges",
+        )
+
+    return decoded

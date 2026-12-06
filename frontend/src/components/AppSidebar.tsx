@@ -15,6 +15,8 @@ import {
   FilePlus2,
   LogOut,
   User,
+  Lightbulb,
+  Activity,
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 
@@ -25,8 +27,13 @@ const navItems = [
   { icon: MessageSquare, label: "AI Chat", path: "/chat" },
   { icon: FilePlus2, label: "GST Portal", path: "/gst-portal" },
   { icon: BarChart3, label: "Analytics", path: "/analytics" },
+  { icon: Lightbulb, label: "Insights", path: "/insights" },
   { icon: Bell, label: "Reminders", path: "/reminders" },
   { icon: Settings, label: "Settings", path: "/settings" },
+];
+
+const adminNavItems = [
+  { icon: Activity, label: "Observability", path: "/admin/telemetry" },
 ];
 
 const AppSidebar = () => {
@@ -61,7 +68,7 @@ const AppSidebar = () => {
       </div>
 
       {/* Nav */}
-      <nav className="flex-1 py-4 px-3 space-y-1">
+      <nav className="flex-1 py-4 px-3 space-y-1 overflow-y-auto">
         {navItems.map((item) => {
           const isActive = location.pathname === item.path;
           return (
@@ -95,6 +102,48 @@ const AppSidebar = () => {
             </Link>
           );
         })}
+
+        {/* Admin section separator */}
+        <div className="pt-2 mt-2 border-t border-sidebar-border/50">
+          {!collapsed && (
+            <p className="text-[10px] font-semibold uppercase tracking-widest text-sidebar-muted/60 px-3 pb-1">
+              Admin
+            </p>
+          )}
+          {adminNavItems.map((item) => {
+            const isActive = location.pathname === item.path;
+            return (
+              <Link
+                key={item.path}
+                to={item.path}
+                className={`flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-200 group relative ${isActive
+                  ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                  : "text-sidebar-muted hover:text-sidebar-foreground hover:bg-sidebar-accent/50"
+                  }`}
+              >
+                {isActive && (
+                  <motion.div
+                    layoutId="activeNavAdmin"
+                    className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-r-full gradient-primary"
+                  />
+                )}
+                <item.icon className="w-5 h-5 flex-shrink-0 text-amber-500" />
+                <AnimatePresence>
+                  {!collapsed && (
+                    <motion.span
+                      initial={{ opacity: 0, width: 0 }}
+                      animate={{ opacity: 1, width: "auto" }}
+                      exit={{ opacity: 0, width: 0 }}
+                      className="text-sm font-medium overflow-hidden whitespace-nowrap"
+                    >
+                      {item.label}
+                    </motion.span>
+                  )}
+                </AnimatePresence>
+              </Link>
+            );
+          })}
+        </div>
       </nav>
 
       {/* User profile section */}
