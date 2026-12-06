@@ -37,6 +37,7 @@ import {
 import { useAuth } from "../contexts/AuthContext";
 import { Button } from "../components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
+import { apiUrl } from "../lib/api";
 
 interface OverviewData {
   time_window_days: number;
@@ -114,10 +115,8 @@ export const AdminTelemetry: React.FC = () => {
     const token = user ? await user.getIdToken() : "";
     const headers: Record<string, string> = {};
     if (token) headers["Authorization"] = `Bearer ${token}`;
-    // Fallback development admin key
-    headers["X-Admin-Key"] = "finsight-telemetry-admin-secret-2026";
 
-    const res = await fetch(endpoint, { headers });
+    const res = await fetch(apiUrl(endpoint), { headers });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return res.json();
   };
@@ -145,8 +144,10 @@ export const AdminTelemetry: React.FC = () => {
   };
 
   useEffect(() => {
-    loadData();
-  }, [days]);
+    if (user) {
+      loadData();
+    }
+  }, [days, user]);
 
   return (
     <div className="p-4 md:p-6 space-y-6 max-w-7xl mx-auto">

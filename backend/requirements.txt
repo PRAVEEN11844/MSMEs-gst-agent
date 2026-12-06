@@ -2,9 +2,10 @@ fastapi
 uvicorn
 python-multipart
 google-genai
-pymongo
+pymongo[srv]
 python-dotenv
 pandas
+numpy
 certifi
 Pillow
 pytesseract
@@ -12,3 +13,6 @@ tenacity
 python-telegram-bot>=21.0
 httpx>=0.28.1,<1.0.0
 firebase-admin
+opentelemetry-api
+opentelemetry-sdk
+requests

@@ -1,4 +1,5 @@
 import { useSyncExternalStore, useCallback } from "react";
+import { apiUrl } from "@/lib/api";
 
 export interface Transaction {
     id: number;
@@ -76,7 +77,7 @@ export function clearAnalyzeState() {
 
 export async function fetchTransactions() {
     try {
-        const res = await fetch("/api/transactions");
+        const res = await fetch(apiUrl("/api/transactions"));
         const data = await res.json();
         // Backend returns: { success, data: { transactions: [...] }, error }
         if (!data.success && data.error) {

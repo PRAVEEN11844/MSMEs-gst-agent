@@ -14,8 +14,8 @@ load_dotenv(next(
 ))
 
 
-MONGO_URI = os.getenv("MONGO_URI")
-DB_NAME = os.getenv("DB_NAME", "ragmodel1")
+MONGO_URI = os.getenv("MONGO_URI") or os.getenv("MONGODB_URI")
+DB_NAME = os.getenv("DB_NAME") or os.getenv("DATABASE_NAME") or "ragmodel1"
 
 # Connect with explicit timeouts and proper SSL certificates
 try:

@@ -1,5 +1,6 @@
 import { useSyncExternalStore, useCallback } from "react";
 import { telemetry } from "@/services/telemetry";
+import { apiUrl } from "@/lib/api";
 
 // --------------- Types ---------------
 
@@ -58,7 +59,7 @@ export async function detectRecurring(transactions: { merchant: string; amount: 
     state = { ...state, isDetecting: true };
     emitChange();
     try {
-        const res = await fetch("/api/detect-recurring", {
+        const res = await fetch(apiUrl("/api/detect-recurring"), {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ transactions }),
@@ -79,7 +80,7 @@ export async function fetchReminders() {
     state = { ...state, isLoadingReminders: true };
     emitChange();
     try {
-        const res = await fetch("/api/reminders");
+        const res = await fetch(apiUrl("/api/reminders"));
         const data = await res.json();
         // Backend returns: { success, data: { reminders: [...] }, error }
         const reminders = data?.data?.reminders ?? data?.reminders ?? [];
@@ -94,7 +95,7 @@ export async function fetchReminders() {
 
 export async function createReminder(item: RecurringPayment) {
     try {
-        await fetch("/api/reminders", {
+        await fetch(apiUrl("/api/reminders"), {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -113,7 +114,7 @@ export async function createReminder(item: RecurringPayment) {
 
 export async function toggleReminder(id: string) {
     try {
-        await fetch(`/api/reminders/${id}`, { method: "PATCH" });
+        await fetch(apiUrl(`/api/reminders/${id}`), { method: "PATCH" });
         await fetchReminders();
     } catch (err) {
         console.error("[ReminderStore] toggleReminder error:", err);
@@ -122,7 +123,7 @@ export async function toggleReminder(id: string) {
 
 export async function deleteReminder(id: string) {
     try {
-        await fetch(`/api/reminders/${id}`, { method: "DELETE" });
+        await fetch(apiUrl(`/api/reminders/${id}`), { method: "DELETE" });
         await fetchReminders();
     } catch (err) {
         console.error("[ReminderStore] deleteReminder error:", err);

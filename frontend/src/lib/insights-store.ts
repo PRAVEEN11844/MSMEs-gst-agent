@@ -1,5 +1,6 @@
 import { useSyncExternalStore, useCallback } from "react";
 import { telemetry } from "@/services/telemetry";
+import { apiUrl } from "@/lib/api";
 
 // ==========================================
 // Types
@@ -208,7 +209,7 @@ export async function fetchInsightsSummary() {
   state = { ...state, isLoading: true, error: null };
   emit();
   try {
-    const res = await fetch("/api/insights/summary");
+    const res = await fetch(apiUrl("/api/insights/summary"));
     const json = await res.json();
     if (json.success && json.data) {
       state = {
@@ -229,7 +230,7 @@ export async function fetchInsightsSummary() {
 
 export async function fetchMonthlyInsights(month?: string) {
   try {
-    const url = month ? `/api/insights/monthly?month=${month}` : "/api/insights/monthly";
+    const url = month ? apiUrl(`/api/insights/monthly?month=${month}`) : apiUrl("/api/insights/monthly");
     const res = await fetch(url);
     const json = await res.json();
     if (json.success && json.data) {
@@ -249,7 +250,7 @@ export async function fetchMonthlyInsights(month?: string) {
 
 export async function fetchAlerts() {
   try {
-    const res = await fetch("/api/insights/alerts");
+    const res = await fetch(apiUrl("/api/insights/alerts"));
     const json = await res.json();
     if (json.success && json.data) {
       state = { ...state, alerts: json.data.alerts || [] };
@@ -262,7 +263,7 @@ export async function fetchAlerts() {
 
 export async function fetchBudgets(month?: string) {
   try {
-    const url = month ? `/api/budgets?month=${month}` : "/api/budgets";
+    const url = month ? apiUrl(`/api/budgets?month=${month}`) : apiUrl("/api/budgets");
     const res = await fetch(url);
     const json = await res.json();
     if (json.success && json.data) {
@@ -283,7 +284,7 @@ export async function fetchBudgets(month?: string) {
 }
 
 export async function saveBudget(budget: { category: string; monthly_limit: number; month?: string; notes?: string }) {
-  const res = await fetch("/api/budgets", {
+  const res = await fetch(apiUrl("/api/budgets"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(budget),
@@ -298,7 +299,7 @@ export async function saveBudget(budget: { category: string; monthly_limit: numb
 }
 
 export async function deleteBudget(id: string, month?: string) {
-  const res = await fetch(`/api/budgets/${id}`, { method: "DELETE" });
+  const res = await fetch(apiUrl(`/api/budgets/${id}`), { method: "DELETE" });
   const json = await res.json();
   if (json.success) {
     await fetchBudgets(month);
@@ -310,7 +311,7 @@ export async function deleteBudget(id: string, month?: string) {
 
 export async function fetchNotifications(unreadOnly = false) {
   try {
-    const res = await fetch(`/api/notifications?unread_only=${unreadOnly}`);
+    const res = await fetch(apiUrl(`/api/notifications?unread_only=${unreadOnly}`));
     const json = await res.json();
     if (json.success && json.data) {
       const notifs = json.data.notifications || [];
@@ -325,7 +326,7 @@ export async function fetchNotifications(unreadOnly = false) {
 
 export async function markNotificationRead(id: string) {
   try {
-    const res = await fetch(`/api/notifications/${id}/read`, { method: "PATCH" });
+    const res = await fetch(apiUrl(`/api/notifications/${id}/read`), { method: "PATCH" });
     const json = await res.json();
     if (json.success) {
       const updated = state.notifications.map((n) => (n.id === id ? { ...n, read: true } : n));
@@ -341,7 +342,7 @@ export async function markNotificationRead(id: string) {
 
 export async function markAllNotificationsRead() {
   try {
-    const res = await fetch("/api/notifications/read-all", { method: "POST" });
+    const res = await fetch(apiUrl("/api/notifications/read-all"), { method: "POST" });
     const json = await res.json();
     if (json.success) {
       const updated = state.notifications.map((n) => ({ ...n, read: true }));
@@ -355,7 +356,7 @@ export async function markAllNotificationsRead() {
 
 export async function fetchMonthlyReport(month?: string) {
   try {
-    const url = month ? `/api/reports/monthly?month=${month}` : "/api/reports/monthly";
+    const url = month ? apiUrl(`/api/reports/monthly?month=${month}`) : apiUrl("/api/reports/monthly");
     const res = await fetch(url);
     const json = await res.json();
     if (json.success && json.data) {

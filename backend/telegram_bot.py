@@ -33,7 +33,7 @@ load_dotenv(next(
 
 
 TOKEN       = os.getenv("TELEGRAM_BOT_TOKEN", "")
-BACKEND_URL = os.getenv("BACKEND_URL", "http://127.0.0.1:8000")
+BACKEND_URL = (os.getenv("BACKEND_URL") or f"http://127.0.0.1:{os.getenv('PORT', '8000')}").rstrip("/")
 
 
 # ─── /start ───────────────────────────────────────────────────────────────────

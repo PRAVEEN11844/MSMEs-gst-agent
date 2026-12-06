@@ -9,6 +9,8 @@ Usage in protected endpoints:
         ...
 """
 import os
+import json
+import base64
 import pathlib
 import firebase_admin
 from firebase_admin import credentials, auth as firebase_auth
@@ -42,6 +44,21 @@ def _init_firebase():
         _firebase_initialized = True
         print("[Firebase Admin] Initialized from GOOGLE_APPLICATION_CREDENTIALS")
         return
+
+    # Option 3: FIREBASE_SERVICE_ACCOUNT_JSON env var (raw JSON or base64 for Render)
+    sa_raw = os.getenv("FIREBASE_SERVICE_ACCOUNT_JSON", "").strip()
+    if sa_raw:
+        try:
+            if not sa_raw.startswith("{"):
+                sa_raw = base64.b64decode(sa_raw).decode("utf-8")
+            sa_info = json.loads(sa_raw)
+            cred = credentials.Certificate(sa_info)
+            firebase_admin.initialize_app(cred)
+            _firebase_initialized = True
+            print("[Firebase Admin] Initialized from FIREBASE_SERVICE_ACCOUNT_JSON")
+            return
+        except Exception as e:
+            print(f"[Firebase Admin] Failed parsing FIREBASE_SERVICE_ACCOUNT_JSON: {e}")
 
     print("[Firebase Admin] WARNING: No credentials found — token verification disabled")
 
@@ -109,7 +126,14 @@ ADMIN_EMAILS = [
     for email in os.getenv("ADMIN_EMAILS", "admin@finsight.com,praveen@finsight.com,bpraveen@gmail.com").split(",")
     if email.strip()
 ]
-ADMIN_SECRET_KEY = os.getenv("ADMIN_SECRET_KEY", "finsight-telemetry-admin-secret-2026")
+_DEFAULT_DEV_ADMIN_KEY = "finsight-telemetry-admin-secret-2026"
+_IS_PROD = (
+    os.getenv("RENDER", "").lower() == "true"
+    or os.getenv("ENVIRONMENT", "").lower() == "production"
+)
+ADMIN_SECRET_KEY = os.getenv(
+    "ADMIN_SECRET_KEY", "" if _IS_PROD else _DEFAULT_DEV_ADMIN_KEY
+)
 
 
 async def get_admin_user(
@@ -125,7 +149,7 @@ async def get_admin_user(
     """
     # 1. Check custom service key header
     header_key = request.headers.get("x-admin-key")
-    if header_key and header_key == ADMIN_SECRET_KEY:
+    if ADMIN_SECRET_KEY and header_key and header_key == ADMIN_SECRET_KEY:
         return {"uid": "admin-system", "email": "admin@finsight.internal", "role": "admin"}
 
     # 2. Check Bearer token

@@ -7,6 +7,7 @@ import { Progress } from "@/components/ui/progress";
 import { toast } from "@/hooks/use-toast";
 import { setGSTAnalyzing, setGSTError, fetchGSTInvoices, fetchGSTSummary } from "@/lib/gst-store";
 import { useTelemetry } from "@/hooks/useTelemetry";
+import { apiUrl } from "@/lib/api";
 
 type UploadState = "idle" | "hovering" | "uploading" | "processing" | "complete" | "error";
 
@@ -40,7 +41,7 @@ const GSTUpload = () => {
             setState("processing");
             setProgress(90);
 
-            const response = await fetch("/api/gst/analyze", {
+            const response = await fetch(apiUrl("/api/gst/analyze"), {
                 method: "POST",
                 body: formData,
             });

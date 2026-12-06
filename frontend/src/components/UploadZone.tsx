@@ -8,6 +8,7 @@ import { toast } from "@/hooks/use-toast";
 import { setAnalyzeResult, setAnalyzing, setAnalyzeError, fetchTransactions, setOcrConfidence } from "@/lib/analyze-store";
 import { detectRecurring } from "@/lib/reminder-store";
 import { useTelemetry } from "@/hooks/useTelemetry";
+import { apiUrl } from "@/lib/api";
 
 type UploadState = "idle" | "hovering" | "uploading" | "processing" | "complete" | "error";
 
@@ -51,7 +52,7 @@ const UploadZone = () => {
 
       console.log("[UploadZone] Sending file to /api/analyze:", file.name);
 
-      const response = await fetch("/api/analyze", {
+      const response = await fetch(apiUrl("/api/analyze"), {
         method: "POST",
         body: formData,
       });

@@ -10,6 +10,7 @@ import GSTUpload from "@/components/GSTUpload";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
 import { useGSTStore, fetchGSTInvoices, fetchGSTSummary } from "@/lib/gst-store";
+import { apiUrl } from "@/lib/api";
 
 const defaultKpis = [
     { title: "Total Revenue",       value: "₹0", change: "0 items", trend: "up"   as const, icon: Wallet      },
@@ -59,7 +60,7 @@ const GSTDashboard = () => {
     const handleClearAll = async () => {
         if (!confirm("Clear ALL GST invoice data? This cannot be undone.")) return;
         try {
-            const res  = await fetch("/api/gst/invoices/all", { method: "DELETE" });
+            const res  = await fetch(apiUrl("/api/gst/invoices/all"), { method: "DELETE" });
             const data = await res.json();
             if (data.success) {
                 toast({ title: `🗑️ Cleared ${data.deleted} invoice(s)` });
@@ -76,7 +77,7 @@ const GSTDashboard = () => {
 
     const handleCleanup = async () => {
         try {
-            const res  = await fetch("/api/gst/invoices/cleanup", { method: "DELETE" });
+            const res  = await fetch(apiUrl("/api/gst/invoices/cleanup"), { method: "DELETE" });
             const data = await res.json();
             if (data.success) {
                 toast({ title: `🧹 Cleaned up ${data.deleted} junk record(s)` });
@@ -91,7 +92,7 @@ const GSTDashboard = () => {
     };
 
     const handleExport = () => {
-        window.open("/api/gst/export", "_blank");
+        window.open(apiUrl("/api/gst/export"), "_blank");
     };
 
     return (

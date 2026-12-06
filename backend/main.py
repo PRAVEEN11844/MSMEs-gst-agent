@@ -36,9 +36,24 @@ else:
 
 app = FastAPI()
 
+_default_origins = [
+    "http://localhost:8080",
+    "http://127.0.0.1:8080",
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+]
+_env_origins = [
+    o.strip().rstrip("/")
+    for o in os.getenv("FRONTEND_ORIGINS", "").split(",")
+    if o.strip()
+]
+ALLOWED_ORIGINS = _env_origins if _env_origins else _default_origins
+_origin_regex = os.getenv("FRONTEND_ORIGIN_REGEX", "").strip() or None
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=ALLOWED_ORIGINS,
+    allow_origin_regex=_origin_regex,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -118,6 +133,11 @@ async def telegram_webhook(request: Request):
             status_code=503,
             content={"error": "Bot not configured"}
         )
+    expected_secret = os.getenv("TELEGRAM_WEBHOOK_SECRET", "").strip()
+    if expected_secret:
+        header_secret = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
+        if header_secret != expected_secret:
+            return JSONResponse(status_code=403, content={"error": "Invalid webhook secret"})
     try:
         data = await request.json()
         print(f"[Telegram] Webhook received: {json.dumps(data)[:200]}")  # ✅ ADD THIS
@@ -143,7 +163,7 @@ async def http_exception_handler(request, exc):
         content={"success": False, "data": None, "error": exc.detail}
     )
 
-API_KEY = os.getenv("GEMINI_API_KEY", "")
+API_KEY = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or ""
 client = genai.Client(api_key=API_KEY) if API_KEY else None
 
 # --------------- Helpers ---------------
@@ -1017,6 +1037,12 @@ async def ask_question(request: AskRequest):
 
 
 # --------------- Health Check ---------------
+
+@app.get("/")
+async def root():
+    """Minimal root status endpoint."""
+    return JSONResponse(content={"status": "ok", "service": "finsight-api"})
+
 
 @app.get("/api/health")
 async def health():

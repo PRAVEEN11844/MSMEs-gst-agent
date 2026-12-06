@@ -2,6 +2,7 @@
  * FinSight Frontend Telemetry & Observability Service
  * Privacy-first, allowlisted, batched, failure-tolerant telemetry dispatcher.
  */
+import { apiUrl } from "@/lib/api";
 
 // Allowlisted events matching the backend catalogue
 export const ALLOWLISTED_EVENTS = new Set([
@@ -252,11 +253,11 @@ class TelemetryService {
     try {
       if (useBeacon && typeof navigator !== "undefined" && navigator.sendBeacon) {
         const blob = new Blob([payload], { type: "application/json" });
-        navigator.sendBeacon("/api/telemetry/events", blob);
+        navigator.sendBeacon(apiUrl("/api/telemetry/events"), blob);
         return;
       }
 
-      const res = await fetch("/api/telemetry/events", {
+      const res = await fetch(apiUrl("/api/telemetry/events"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: payload,

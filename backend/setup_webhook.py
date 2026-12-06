@@ -56,13 +56,18 @@ delete_res = requests.post(
 print("deleteWebhook:", delete_res.json())
 
 # Step 2: Register new webhook
+_wh_payload = {
+    "url": WEBHOOK_URL,
+    "allowed_updates": ["message", "callback_query"],
+    "drop_pending_updates": True,
+}
+_wh_secret = os.getenv("TELEGRAM_WEBHOOK_SECRET", "").strip()
+if _wh_secret:
+    _wh_payload["secret_token"] = _wh_secret
+
 set_res = requests.post(
     f"https://api.telegram.org/bot{TOKEN}/setWebhook",
-    json={
-        "url": WEBHOOK_URL,
-        "allowed_updates": ["message", "callback_query"],
-        "drop_pending_updates": True,
-    },
+    json=_wh_payload,
     timeout=10,
 )
 result = set_res.json()

@@ -12,7 +12,7 @@ from tenacity import retry, stop_after_attempt, wait_fixed, retry_if_exception
 from google.genai.errors import APIError, ClientError
 
 load_dotenv()
-API_KEY = os.getenv("GEMINI_API_KEY", "")
+API_KEY = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or ""
 client = genai.Client(api_key=API_KEY) if API_KEY else None
 
 GST_EXTRACTION_PROMPT = """You are an expert GST invoice extraction engine for Indian retail and MSME invoices.

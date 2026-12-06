@@ -3,6 +3,7 @@ import { Navigate } from "react-router-dom";
 import { ShieldAlert, Loader2, ArrowLeft } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { Button } from "./ui/button";
+import { apiUrl } from "@/lib/api";
 
 interface AdminTelemetryRouteProps {
   children: React.ReactNode;
@@ -27,7 +28,7 @@ export const AdminTelemetryRoute: React.FC<AdminTelemetryRouteProps> = ({ childr
 
       try {
         const token = await user.getIdToken();
-        const res = await fetch("/api/admin/telemetry/auth-check", {
+        const res = await fetch(apiUrl("/api/admin/telemetry/auth-check"), {
           headers: {
             Authorization: `Bearer ${token}`,
           },

@@ -1,10 +1,11 @@
 // RAG Chat — routes all questions through backend /api/ask endpoint
 // which grounds answers in uploaded transaction data
+import { apiUrl } from "@/lib/api";
 
 export async function sendMessageToGemini(message: string): Promise<string> {
     console.log(`[Chat] Sending question to /api/ask: "${message.substring(0, 80)}..."`);
 
-    const response = await fetch("/api/ask", {
+    const response = await fetch(apiUrl("/api/ask"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ question: message }),

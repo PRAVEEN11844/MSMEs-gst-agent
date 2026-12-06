@@ -1,4 +1,5 @@
 import { useSyncExternalStore, useCallback } from "react";
+import { apiUrl } from "@/lib/api";
 
 export interface GSTInvoice {
     id?: string;
@@ -72,7 +73,7 @@ export function setGSTError(error: string) {
 
 export async function fetchGSTInvoices() {
     try {
-        const res = await fetch("/api/gst/invoices");
+        const res = await fetch(apiUrl("/api/gst/invoices"));
         const json = await res.json();
         
         if (json.success && json.data) {
@@ -88,7 +89,7 @@ export async function fetchGSTInvoices() {
 
 export async function fetchGSTSummary() {
     try {
-        const res = await fetch("/api/gst/summary/monthly");
+        const res = await fetch(apiUrl("/api/gst/summary/monthly"));
         const json = await res.json();
         if (json.success && json.data && typeof json.data.total_revenue === 'number') {
             state = { ...state, summary: json.data as GSTSummary };

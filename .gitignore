@@ -25,6 +25,10 @@ dist-ssr
 
 # Environment files (contain API keys - never commit!)
 .env
+.env.*
+!.env.example
+!backend/.env.example
+!frontend/.env.example
 backend/.env
 frontend/.env
 test1.py
@@ -32,6 +36,10 @@ test1.py
 # Firebase service account key - NEVER commit this!
 backend/serviceAccountKey.json
 serviceAccountKey.json
+*serviceAccount*.json
+*firebase-adminsdk*.json
+*.pem
+*.key
 # Python
 __pycache__/
 *.py[cod]
